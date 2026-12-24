@@ -167,9 +167,91 @@ const flake = document.createElement('canvas'); flake.width = flake.height = 32;
 fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(1, 'rgba(255,255,255,0)'); fx.fillStyle = fg; fx.fillRect(0, 0, 32, 32);
 scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xc8d4f0, size: 0.06, map: new THREE.CanvasTexture(flake), transparent: true, opacity: 0.55, depthWrite: false })));
 
+// ---------------------------------------------------------------- lighted Santa Claus & sleigh flying across the tree after completion
+const SANTA_START = LIGHTS_ON + 2.8;
+const santaGroup = new THREE.Group();
+santaGroup.visible = false;
+santaGroup.scale.setScalar(0.55);
+
+const mRed = new THREE.MeshStandardMaterial({ color: 0xc8142f, roughness: 0.4 });
+const mGold = new THREE.MeshStandardMaterial({ color: 0xffd269, emissive: 0xffb838, emissiveIntensity: 1.2, metalness: 0.6, roughness: 0.25 });
+const mWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe8c8, emissiveIntensity: 0.35, roughness: 0.6 });
+const mSkin = new THREE.MeshStandardMaterial({ color: 0xffcbb0, roughness: 0.6 });
+const mDeer = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.7 });
+const mBulb = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+
+// Sleigh body, runners & fairy lights
+const sleigh = new THREE.Group();
+const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.72), mRed); body.position.set(0, 0.14, 0); sleigh.add(body);
+const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.1), mRed); back.position.set(0, 0.32, -0.31); sleigh.add(back);
+[-0.22, 0.22].forEach((rx) => {
+  const runner = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.88), mGold); runner.position.set(rx, 0, 0.04); sleigh.add(runner);
+  const tip = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 12, Math.PI), mGold);
+  tip.rotation.y = Math.PI / 2; tip.position.set(rx, 0.08, 0.48); sleigh.add(tip);
+  for (let i = 0; i < 4; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), mBulb);
+    b.position.set(rx * 1.08, 0.26, -0.26 + i * 0.18); sleigh.add(b);
+  }
+});
+const sack = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), new THREE.MeshStandardMaterial({ color: 0x2a7a42, roughness: 0.7 }));
+sack.position.set(0, 0.3, -0.15); sleigh.add(sack);
+
+// Santa Claus (hat, beard, waving arm)
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.26, 10), mRed); torso.position.set(0, 0.34, 0.06); sleigh.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), mSkin); head.position.set(0, 0.53, 0.07); sleigh.add(head);
+const beard = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.14, 10), mWhite); beard.rotation.x = Math.PI; beard.position.set(0, 0.45, 0.13); sleigh.add(beard);
+const hat = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 10), mRed); hat.position.set(0, 0.65, 0.05); hat.rotation.x = -0.25; sleigh.add(hat);
+const pom = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), mWhite); pom.position.set(0, 0.74, 0.01); sleigh.add(pom);
+const santaArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.2, 8), mRed);
+santaArm.geometry.translate(0, 0.09, 0); santaArm.position.set(0.14, 0.39, 0.08); sleigh.add(santaArm);
+santaGroup.add(sleigh);
+
+// Warm light on the sleigh
+const santaLight = new THREE.PointLight(0xffcf70, 0, 5.5, 1.5);
+santaLight.position.set(0, 0.5, 0.2);
+santaGroup.add(santaLight);
+
+// Reindeer team (2 deer, lead deer is Rudolph with glowing red nose)
+const deerLegs = [];
+[0.85, 1.55].forEach((dz, idx) => {
+  const deer = new THREE.Group(); deer.position.set(0, 0.18, dz);
+  const dBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.38), mDeer); deer.add(dBody);
+  const dNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.22, 8), mDeer);
+  dNeck.position.set(0, 0.14, 0.16); dNeck.rotation.x = 0.45; deer.add(dNeck);
+  const dHead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.16), mDeer); dHead.position.set(0, 0.24, 0.24); deer.add(dHead);
+  [-0.04, 0.04].forEach((ax) => {
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.015, 0.16, 6), mGold);
+    ant.position.set(ax, 0.35, 0.22); ant.rotation.z = ax * -4; deer.add(ant);
+  });
+  if (idx === 1) {
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+    nose.position.set(0, 0.24, 0.34); deer.add(nose);
+  }
+  [[-0.06, 0.12], [0.06, 0.12], [-0.06, -0.12], [0.06, -0.12]].forEach(([lx, lz], li) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.22, 6), mDeer);
+    leg.geometry.translate(0, -0.1, 0); leg.position.set(lx, -0.05, lz);
+    deer.add(leg); deerLegs.push({ leg, phase: idx * 1.4 + (li < 2 ? 0 : Math.PI) });
+  });
+  santaGroup.add(deer);
+});
+[-0.14, 0.14].forEach((rx) => {
+  const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.35, 6), mGold);
+  rein.rotation.x = Math.PI / 2; rein.position.set(rx * 0.55, 0.24, 0.9); santaGroup.add(rein);
+});
+scene.add(santaGroup);
+
+// Magical stardust trail behind the sleigh
+const NT = 90, trailPos = new Float32Array(NT * 3);
+const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+const trailMat = new THREE.PointsMaterial({ color: 0xffd57a, size: 0.11, map: new THREE.CanvasTexture(flake), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const trailPoints = new THREE.Points(trailGeo, trailMat); scene.add(trailPoints);
+let trailHead = 0;
+const santaAt = (u) => new THREE.Vector3(3.4 * Math.sin(u), 3.45 + 0.65 * Math.sin(2 * u), 2.6 * Math.cos(u) + 0.85 * Math.sin(2 * u));
+const tailLocal = new THREE.Vector3(0, 0.1, -0.5);
+
 // ---------------------------------------------------------------- animate
 let t0 = performance.now();
-document.getElementById('replay').onclick = () => { t0 = performance.now(); };
+document.getElementById('replay').onclick = () => { t0 = performance.now(); santaGroup.visible = false; trailMat.opacity = 0; trailPos.fill(0); trailGeo.attributes.position.needsUpdate = true; };
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), t = (performance.now() - t0) / 1000;
@@ -179,6 +261,24 @@ renderer.setAnimationLoop(() => {
   gifts.forEach((g, i) => { const k = Math.min(1, Math.max(0, (t - LIGHTS_ON - 1.5 - i * 0.2) / 0.5)); g.scale.setScalar(Math.max(0.0001, k)); });
   for (let i = 0; i < NS; i++) { snowPos[i * 3 + 1] -= dt * 0.6; if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] = 9; }
   snowGeo.attributes.position.needsUpdate = true;
+  if (t >= SANTA_START) {
+    const st = t - SANTA_START, fade = Math.min(1, st / 0.8), u = st * 0.62;
+    const firstFrame = !santaGroup.visible;
+    santaGroup.visible = true;
+    santaGroup.position.copy(santaAt(u));
+    santaGroup.lookAt(santaAt(u + 0.03));
+    santaGroup.rotateZ(0.18 * Math.cos(u));
+    santaGroup.updateMatrixWorld();
+    santaLight.intensity = 4.5 * fade;
+    santaArm.rotation.z = -0.5 + 0.45 * Math.sin(t * 6.0);
+    deerLegs.forEach((d) => { d.leg.rotation.x = 0.65 * Math.sin(t * 10.0 + d.phase); });
+    const wp = tailLocal.clone().applyMatrix4(santaGroup.matrixWorld);
+    if (firstFrame) { for (let i = 0; i < NT; i++) trailPos.set([wp.x, wp.y, wp.z], i * 3); }
+    trailPos.set([wp.x + (Math.random() - 0.5) * 0.12, wp.y + (Math.random() - 0.5) * 0.12, wp.z + (Math.random() - 0.5) * 0.12], trailHead * 3);
+    trailHead = (trailHead + 1) % NT;
+    trailMat.opacity = 0.85 * fade;
+    trailGeo.attributes.position.needsUpdate = true;
+  }
   controls.update(); composer.render();
 });
 </script>
