@@ -50,7 +50,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 2.1, 0); controls.autoRotate = true; controls.autoRotateSpeed = 1.2; controls.enableDamping = true;
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.4, 0.4); composer.addPass(bloom);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.05, 0.55, 0.25); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
@@ -114,7 +114,7 @@ for (let k = 0; k < LEVELS; k++) {
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
 geo.setAttribute('aTime', new THREE.Float32BufferAttribute(G.time, 1)); geo.setAttribute('aShade', new THREE.Float32BufferAttribute(G.shade, 1)); geo.setIndex(G.idx);
-const U = { uT: { value: 0 }, uMap: { value: atlasTex }, uLights: { value: 0 } };
+const U = { uT: { value: 0 }, uMap: { value: atlasTex }, uLights: { value: 0 }, uDPR: { value: renderer.getPixelRatio() } };
 const tree = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, transparent: true,
   vertexShader: `attribute float aTime, aShade; varying vec2 vUv; varying float vTime, vShade;
     void main(){ vUv = uv; vTime = aTime; vShade = aShade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -133,11 +133,17 @@ for (let i = 0; i < NB; i++) { const cv = branchCurves[Math.floor(Math.random() 
 const bulbGeo = new THREE.BufferGeometry();
 bulbGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3)); bulbGeo.setAttribute('aCol', new THREE.BufferAttribute(bc, 3)); bulbGeo.setAttribute('aOn', new THREE.BufferAttribute(bt, 1));
 scene.add(new THREE.Points(bulbGeo, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uT; attribute vec3 aCol; attribute float aOn; varying vec3 vC; varying float vA;
-    void main(){ vC = aCol; vA = smoothstep(aOn, aOn + 0.15, uT) * (0.7 + 0.3 * sin(uT * 3.0 + aOn * 40.0));
-      vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = 150.0 / -mv.z; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
-    vec3 c = vC * exp(-d * d * 8.0) * 0.35 + mix(vC, vec3(1.0), 0.5) * exp(-d * d * 60.0) * 1.5; gl_FragColor = vec4(c * vA, 1.0); }` })));
+  vertexShader: `uniform float uT, uDPR; attribute vec3 aCol; attribute float aOn; varying vec3 vC; varying float vA;
+    void main(){ vC = aCol; float tw = 0.5 + 0.5 * sin(uT * 4.5 + aOn * 40.0);
+      vA = smoothstep(aOn, aOn + 0.15, uT) * (0.75 + 0.55 * tw * tw * tw);
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = clamp((220.0 * uDPR) / max(1.0, -mv.z), 10.0 * uDPR, 60.0 * uDPR);
+      gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vC; varying float vA; void main(){ if (vA < 0.005) discard;
+    vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; if (d > 1.0) discard;
+    float glint = (exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 7.0) + exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 7.0)) * 0.65;
+    vec3 c = vC * exp(-d * d * 4.5) * 0.75 + mix(vC, vec3(1.0), 0.78) * (exp(-d * d * 24.0) * 2.6 + glint);
+    gl_FragColor = vec4(c * vA, 1.0); }` })));
 
 // ---------------------------------------------------------------- the star on top
 const starCanvas = document.createElement('canvas'); starCanvas.width = starCanvas.height = 256; const sx = starCanvas.getContext('2d');
@@ -178,7 +184,7 @@ const mGold = new THREE.MeshStandardMaterial({ color: 0xffd269, emissive: 0xffb8
 const mWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe8c8, emissiveIntensity: 0.35, roughness: 0.6 });
 const mSkin = new THREE.MeshStandardMaterial({ color: 0xffcbb0, roughness: 0.6 });
 const mDeer = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.7 });
-const mBulb = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+const mBulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.9, 1.1) });
 
 // Sleigh body, runners & fairy lights
 const sleigh = new THREE.Group();
@@ -257,7 +263,7 @@ renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), t = (performance.now() - t0) / 1000;
   U.uT.value = t; U.uLights.value = Math.min(1, Math.max(0, (t - LIGHTS_ON) / 2));
   star.material.opacity = Math.min(1, Math.max(0, (t - BUILD_TIME + 0.4) / 0.4));
-  glow.intensity = 5 * U.uLights.value;
+  glow.intensity = 7.5 * U.uLights.value;
   gifts.forEach((g, i) => { const k = Math.min(1, Math.max(0, (t - LIGHTS_ON - 1.5 - i * 0.2) / 0.5)); g.scale.setScalar(Math.max(0.0001, k)); });
   for (let i = 0; i < NS; i++) { snowPos[i * 3 + 1] -= dt * 0.6; if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] = 9; }
   snowGeo.attributes.position.needsUpdate = true;
