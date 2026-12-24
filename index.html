@@ -14,7 +14,7 @@
 </head>
 <body>
 <div id="ui"><button id="replay">🎄 Write it again</button><button id="music">🔇 Play song</button></div>
-<div id="yt-wrap" style="position:fixed;left:12px;bottom:12px;width:220px;height:124px;border-radius:10px;overflow:hidden;border:1px solid #3c5a48;background:#04060a;opacity:0;pointer-events:none;transition:opacity .25s;z-index:3;"><div id="yt-player"></div></div>
+<audio id="song" src="./song.mp3" autoplay loop preload="auto" playsinline></audio>
 <div id="credit">made by zenyxsa</div>
 <script type="module">
 // A Christmas tree written with "Merry Christmas" in many languages.
@@ -317,76 +317,43 @@ renderer.setAnimationLoop(() => {
   controls.update(); composer.render();
 });
 
-// ---------------------------------------------------------------- YouTube background song (HrN-NctGJ9k)
+// ---------------------------------------------------------------- local MP3 background song (song.mp3)
 const musicBtn = document.getElementById('music');
-const ytWrap = document.getElementById('yt-wrap');
-let ytPlayer = null, ytReady = false, playing = false, wantPlay = true, ytBlocked = false;
+const song = document.getElementById('song');
+song.volume = 0.8;
 
-function startSong(forceUnmute = false) {
-  if (ytBlocked) return;
-  wantPlay = true;
-  if (ytReady && ytPlayer) {
-    ytPlayer.setVolume(80);
-    if (forceUnmute || !ytPlayer.isMuted()) ytPlayer.unMute();
-    ytPlayer.playVideo();
+function updateBtn() {
+  musicBtn.textContent = song.paused ? '🔇 Play song' : '🔊 Mute song';
+}
+
+function tryPlay() {
+  const p = song.play();
+  if (p && p.then) {
+    p.then(updateBtn).catch(() => {
+      musicBtn.textContent = '🔇 Tap for sound';
+    });
+  } else {
+    updateBtn();
   }
 }
 
-// Unlock sound automatically on the first tap/click/key anywhere on the page
+// Attempt immediate autoplay on open
+tryPlay();
+
+// Unlock seamlessly on first tap/click/key anywhere if the browser blocked autoplay
 function unlockAudio(e) {
   if (e && e.target === musicBtn) return;
-  if (wantPlay && !ytBlocked) startSong(true);
+  if (song.paused) tryPlay();
   ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => removeEventListener(ev, unlockAudio));
 }
 ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => addEventListener(ev, unlockAudio, { once: true, passive: true }));
 
-window.onYouTubeIframeAPIReady = () => {
-  ytPlayer = new YT.Player('yt-player', {
-    height: '124', width: '220',
-    videoId: 'HrN-NctGJ9k',
-    playerVars: { autoplay: 1, mute: 1, controls: 1, loop: 1, playlist: 'HrN-NctGJ9k', playsinline: 1, rel: 0 },
-    events: {
-      onReady: () => {
-        ytReady = true;
-        if (wantPlay) {
-          ytPlayer.playVideo();
-          // Try immediate unmute (works in browsers that allow unmuted autoplay)
-          setTimeout(() => {
-            if (!wantPlay || !ytReady) return;
-            ytPlayer.unMute(); ytPlayer.setVolume(80);
-            if (ytPlayer.isMuted()) musicBtn.textContent = '🔇 Tap for sound';
-          }, 250);
-        }
-      },
-      onStateChange: (e) => {
-        if (e.data === YT.PlayerState.PLAYING) {
-          playing = true;
-          musicBtn.textContent = ytPlayer.isMuted() ? '🔇 Tap for sound' : '🔊 Mute song';
-        }
-        else if (e.data === YT.PlayerState.PAUSED) { playing = false; musicBtn.textContent = '🔇 Play song'; }
-        else if (e.data === YT.PlayerState.ENDED) { ytPlayer.playVideo(); }
-      },
-      onError: () => {
-        ytBlocked = true; playing = false; ytWrap.style.opacity = '0'; ytWrap.style.pointerEvents = 'none';
-        musicBtn.textContent = '↗ Open on YouTube';
-      }
-    }
-  });
-};
-const ytTag = document.createElement('script');
-ytTag.src = 'https://www.youtube.com/iframe_api';
-document.head.appendChild(ytTag);
+song.addEventListener('play', updateBtn);
+song.addEventListener('pause', updateBtn);
 
 musicBtn.onclick = () => {
-  if (ytBlocked) { window.open('https://youtu.be/HrN-NctGJ9k', '_blank', 'noopener'); return; }
-  if (!playing || (ytReady && ytPlayer && ytPlayer.isMuted())) {
-    musicBtn.textContent = '⏳ Loading…';
-    startSong(true);
-  } else {
-    wantPlay = false;
-    ytWrap.style.opacity = '0'; ytWrap.style.pointerEvents = 'none';
-    if (ytReady && ytPlayer) ytPlayer.pauseVideo();
-  }
+  if (song.paused) tryPlay();
+  else song.pause();
 };
 </script>
 </body>
