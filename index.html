@@ -325,7 +325,6 @@ let ytPlayer = null, ytReady = false, playing = false, wantPlay = true, ytBlocke
 function startSong(forceUnmute = false) {
   if (ytBlocked) return;
   wantPlay = true;
-  ytWrap.style.opacity = '1'; ytWrap.style.pointerEvents = 'auto';
   if (ytReady && ytPlayer) {
     ytPlayer.setVolume(80);
     if (forceUnmute || !ytPlayer.isMuted()) ytPlayer.unMute();
@@ -350,7 +349,6 @@ window.onYouTubeIframeAPIReady = () => {
       onReady: () => {
         ytReady = true;
         if (wantPlay) {
-          ytWrap.style.opacity = '1'; ytWrap.style.pointerEvents = 'auto';
           ytPlayer.playVideo();
           // Try immediate unmute (works in browsers that allow unmuted autoplay)
           setTimeout(() => {
