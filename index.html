@@ -145,6 +145,26 @@ scene.add(new THREE.Points(bulbGeo, new THREE.ShaderMaterial({ uniforms: U, tran
     vec3 c = vC * exp(-d * d * 4.5) * 0.75 + mix(vC, vec3(1.0), 0.78) * (exp(-d * d * 24.0) * 2.6 + glint);
     gl_FragColor = vec4(c * vA, 1.0); }` })));
 
+// ---------------------------------------------------------------- glowing bells hanging from the branches
+const NBELL = 75, bellData = [];
+const bellProfile = [new THREE.Vector2(0.001, 0), new THREE.Vector2(0.016, -0.008), new THREE.Vector2(0.022, -0.032), new THREE.Vector2(0.04, -0.058), new THREE.Vector2(0.045, -0.065), new THREE.Vector2(0.036, -0.065)];
+const bellGeo = new THREE.LatheGeometry(bellProfile, 14);
+const bellMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.7, roughness: 0.22, emissive: 0xffb338, emissiveIntensity: 0.85, side: THREE.DoubleSide });
+const bellMesh = new THREE.InstancedMesh(bellGeo, bellMat, NBELL);
+const clapperGeo = new THREE.SphereGeometry(0.014, 8, 8); clapperGeo.translate(0, -0.062, 0);
+const clapperMesh = new THREE.InstancedMesh(clapperGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 2.0, 1.2) }), NBELL);
+const BELL_COLS = [0xffd269, 0xffd269, 0xff4238, 0xffe8a3, 0x55d88a];
+const bellDummy = new THREE.Object3D();
+for (let i = 0; i < NBELL; i++) {
+  const cv = branchCurves[Math.floor(Math.random() * branchCurves.length)], [p] = cv.at(cv.len * (0.45 + Math.random() * 0.5));
+  bellData.push({ x: p.x, y: p.y - 0.015, z: p.z, on: LIGHTS_ON + Math.random() * 2, phase: Math.random() * Math.PI * 2, yaw: Math.random() * Math.PI * 2 });
+  bellMesh.setColorAt(i, new THREE.Color(BELL_COLS[Math.floor(Math.random() * BELL_COLS.length)]));
+  bellDummy.position.set(p.x, p.y - 0.015, p.z); bellDummy.scale.setScalar(0.0001); bellDummy.updateMatrix();
+  bellMesh.setMatrixAt(i, bellDummy.matrix); clapperMesh.setMatrixAt(i, bellDummy.matrix);
+}
+bellMesh.instanceColor.needsUpdate = true;
+scene.add(bellMesh); scene.add(clapperMesh);
+
 // ---------------------------------------------------------------- the star on top
 const starCanvas = document.createElement('canvas'); starCanvas.width = starCanvas.height = 256; const sx = starCanvas.getContext('2d');
 const grad = sx.createRadialGradient(128, 128, 0, 128, 128, 128); grad.addColorStop(0, 'rgba(255,230,170,1)'); grad.addColorStop(0.25, 'rgba(255,180,80,0.4)'); grad.addColorStop(1, 'rgba(255,150,60,0)');
@@ -265,6 +285,14 @@ renderer.setAnimationLoop(() => {
   star.material.opacity = Math.min(1, Math.max(0, (t - BUILD_TIME + 0.4) / 0.4));
   glow.intensity = 7.5 * U.uLights.value;
   gifts.forEach((g, i) => { const k = Math.min(1, Math.max(0, (t - LIGHTS_ON - 1.5 - i * 0.2) / 0.5)); g.scale.setScalar(Math.max(0.0001, k)); });
+  for (let i = 0; i < NBELL; i++) {
+    const b = bellData[i], s = Math.max(0.0001, Math.min(1, Math.max(0, (t - b.on) / 0.35)));
+    bellDummy.position.set(b.x, b.y, b.z);
+    bellDummy.rotation.set(0, b.yaw, Math.sin(t * 2.6 + b.phase) * 0.16);
+    bellDummy.scale.setScalar(s); bellDummy.updateMatrix();
+    bellMesh.setMatrixAt(i, bellDummy.matrix); clapperMesh.setMatrixAt(i, bellDummy.matrix);
+  }
+  bellMesh.instanceMatrix.needsUpdate = true; clapperMesh.instanceMatrix.needsUpdate = true;
   for (let i = 0; i < NS; i++) { snowPos[i * 3 + 1] -= dt * 0.6; if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] = 9; }
   snowGeo.attributes.position.needsUpdate = true;
   if (t >= SANTA_START) {
