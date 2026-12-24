@@ -126,6 +126,37 @@ const tree = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, side: T
       gl_FragColor = vec4(col, min(1.0, g * 2.0)); }` }));
 scene.add(tree);
 
+// ---------------------------------------------------------------- wooden trunk in the middle: grows up from the ground with a glowing edge
+const TRUNK_H = TREE_HEIGHT * 0.9;
+const trunkGeo = new THREE.CylinderGeometry(0.035, 0.17, TRUNK_H, 20, 32, false);
+trunkGeo.translate(0, TRUNK_H / 2, 0);
+const tPos = trunkGeo.attributes.position;
+for (let i = 0; i < tPos.count; i++) {
+  const x = tPos.getX(i), y = tPos.getY(i), z = tPos.getZ(i);
+  const f = Math.max(0, 1 - y / 0.35);                                      // gentle root flare near the ground
+  const flare = 1 + 0.35 * f * f;
+  tPos.setX(i, x * flare); tPos.setZ(i, z * flare);
+}
+trunkGeo.computeVertexNormals();
+const trunk = new THREE.Mesh(trunkGeo, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
+  vertexShader: `varying vec2 vUv; varying vec3 vNormal; varying float vTime, vY;
+    void main(){ vUv = uv; vY = position.y; vNormal = normalize(normalMatrix * normal);
+      vTime = 1.4 * clamp(position.y / ${TRUNK_H.toFixed(2)}, 0.0, 1.0);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float uT, uLights; varying vec2 vUv; varying vec3 vNormal; varying float vTime, vY;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    void main(){ if (uT < vTime) discard;                                   // not grown yet
+      float ridge = 0.5 + 0.5 * sin(vUv.x * 62.8318 + sin(vUv.y * 18.0) * 1.4);
+      float grain = hash(vec2(floor(vUv.x * 48.0), floor(vUv.y * 24.0))) * 0.25;
+      float bark = 0.65 + 0.35 * ridge + grain;
+      float lit = 0.45 + 0.55 * abs(dot(vNormal, normalize(vec3(0.4, 0.7, 0.6))));
+      float warmGlow = uLights * smoothstep(2.6, 0.2, vY) * 0.35;
+      vec3 wood = mix(vec3(0.11, 0.06, 0.03), vec3(0.28, 0.16, 0.08), bark) * lit;
+      wood += vec3(0.35, 0.20, 0.07) * warmGlow;
+      wood += vec3(1.0, 0.85, 0.55) * exp(-(uT - vTime) / 0.10) * 1.1;      // glowing pen ring as trunk grows
+      gl_FragColor = vec4(wood, 1.0); }` }));
+scene.add(trunk);
+
 // ---------------------------------------------------------------- lights on the branches: each one pops on, then twinkles
 const NB = 400, bp = new Float32Array(NB * 3), bc = new Float32Array(NB * 3), bt = new Float32Array(NB);
 for (let i = 0; i < NB; i++) { const cv = branchCurves[Math.floor(Math.random() * branchCurves.length)], [p] = cv.at(cv.len * (0.4 + Math.random() * 0.6));
