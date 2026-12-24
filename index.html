@@ -13,7 +13,8 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 </head>
 <body>
-<div id="ui"><button id="replay">🎄 Write it again</button><button id="music">🔇 Play tune</button></div>
+<div id="ui"><button id="replay">🎄 Write it again</button><button id="music">🔇 Play song</button></div>
+<div id="yt-wrap" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0;"><div id="yt-player"></div></div>
 <div id="credit">made by zenyxsa</div>
 <script type="module">
 // A Christmas tree written with "Merry Christmas" in many languages.
@@ -316,133 +317,42 @@ renderer.setAnimationLoop(() => {
   controls.update(); composer.render();
 });
 
-// ---------------------------------------------------------------- festive Christmas tune with ringing bells & warm chords
-const NOTES = {
-  G3: 196.0, A3: 220.0, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88,
-  C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0, C6: 1046.5
-};
-const CHORDS = {
-  C: ['C4', 'E4', 'G4'],
-  F: ['F4', 'A4', 'C5'],
-  G: ['G3', 'B3', 'D4', 'F4'],
-  Am: ['A3', 'C4', 'E4']
-};
-const MELODY = [
-  ['E5',1],['E5',1],['E5',2], ['E5',1],['E5',1],['E5',2], ['E5',1],['G5',1],['C5',1.5],['D5',0.5], ['E5',4],
-  ['F5',1],['F5',1],['F5',1.5],['F5',0.5], ['F5',1],['E5',1],['E5',1],['E5',0.5],['E5',0.5], ['E5',1],['D5',1],['D5',1],['E5',1], ['D5',2],['G5',2],
-  ['E5',1],['E5',1],['E5',2], ['E5',1],['E5',1],['E5',2], ['E5',1],['G5',1],['C5',1.5],['D5',0.5], ['E5',4],
-  ['F5',1],['F5',1],['F5',1.5],['F5',0.5], ['F5',1],['E5',1],['E5',1],['E5',0.5],['E5',0.5], ['G5',1],['G5',1],['F5',1],['D5',1], ['C5',4]
-];
-const PROG = [['C',4],['C',4],['C',4],['C',4], ['F',4],['C',4],['G',4],['G',4], ['C',4],['C',4],['Am',4],['C',4], ['F',4],['C',4],['G',4],['C',4]];
+// ---------------------------------------------------------------- YouTube background song (HrN-NctGJ9k)
 const musicBtn = document.getElementById('music');
-let audioCtx = null, masterBus = null, noiseBuf = null, playing = false, melodyTimer = null, bellTimer = null;
-let step = 0, chordStep = 0, beatPos = 0, nextChordBeat = 0, jingleBeat = 0;
-const BEAT = 0.34;
+let ytPlayer = null, ytReady = false, playing = false, wantPlay = false;
 
-function initAudio() {
-  if (audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  masterBus = audioCtx.createGain(); masterBus.gain.value = 0.72;
-  const delay = audioCtx.createDelay(0.6); delay.delayTime.value = 0.26;
-  const fb = audioCtx.createGain(); fb.gain.value = 0.32;
-  const wet = audioCtx.createGain(); wet.gain.value = 0.34;
-  const damp = audioCtx.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 2600;
-  masterBus.connect(audioCtx.destination);
-  masterBus.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay); damp.connect(wet); wet.connect(audioCtx.destination);
-  noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.2, audioCtx.sampleRate);
-  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-}
-
-function ringBell(freq, dur, vol = 0.14) {
-  if (!audioCtx || !playing) return;
-  const now = audioCtx.currentTime, tail = Math.max(0.55, dur * 2.2);
-  [[1, 1.0], [2.0, 0.38], [2.756, 0.16], [4.07, 0.08]].forEach(([mul, amp]) => {
-    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-    osc.type = mul === 1 ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(freq * mul, now);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(vol * amp, now + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + tail / Math.pow(mul, 0.45));
-    osc.connect(g); g.connect(masterBus);
-    osc.start(now); osc.stop(now + tail + 0.05);
+window.onYouTubeIframeAPIReady = () => {
+  ytPlayer = new YT.Player('yt-player', {
+    height: '1', width: '1',
+    videoId: 'HrN-NctGJ9k',
+    playerVars: { autoplay: 0, controls: 0, loop: 1, playlist: 'HrN-NctGJ9k', playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => {
+        ytReady = true;
+        if (wantPlay) { ytPlayer.unMute(); ytPlayer.setVolume(80); ytPlayer.playVideo(); }
+      },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.PLAYING) { playing = true; musicBtn.textContent = '🔊 Mute song'; }
+        else if (e.data === YT.PlayerState.PAUSED) { playing = false; musicBtn.textContent = '🔇 Play song'; }
+        else if (e.data === YT.PlayerState.ENDED) { ytPlayer.playVideo(); }
+      }
+    }
   });
-}
+};
+const ytTag = document.createElement('script');
+ytTag.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(ytTag);
 
-function playChord(name, dur) {
-  if (!audioCtx || !playing) return;
-  const now = audioCtx.currentTime;
-  const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 950;
-  const g = audioCtx.createGain();
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.linearRampToValueAtTime(0.06, now + 0.18);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + dur * 1.15);
-  lp.connect(g); g.connect(masterBus);
-  CHORDS[name].forEach((n) => {
-    const osc = audioCtx.createOscillator();
-    osc.type = 'triangle'; osc.frequency.setValueAtTime(NOTES[n], now);
-    osc.connect(lp); osc.start(now); osc.stop(now + dur * 1.2);
-  });
-}
-
-function sleighBell(accent = false) {
-  if (!audioCtx || !playing) return;
-  const now = audioCtx.currentTime, v = accent ? 0.085 : 0.048;
-  // Crisp metallic noise burst
-  const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
-  const hp = audioCtx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = accent ? 6200 : 7200; hp.Q.value = 1.6;
-  const g = audioCtx.createGain();
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.linearRampToValueAtTime(v, now + 0.005);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + (accent ? 0.15 : 0.095));
-  src.connect(hp); hp.connect(g); g.connect(masterBus);
-  src.start(now); src.stop(now + 0.18);
-  // Shimmering tiny bell partials
-  [3729, 5142, 6685].forEach((f, i) => {
-    const o = audioCtx.createOscillator(), og = audioCtx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(f + (Math.random() - 0.5) * 90, now);
-    og.gain.setValueAtTime(0.0001, now);
-    og.gain.linearRampToValueAtTime(v * (0.28 - i * 0.06), now + 0.004);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + (accent ? 0.16 : 0.09));
-    o.connect(og); og.connect(masterBus);
-    o.start(now); o.stop(now + 0.18);
-  });
-}
-
-function playStep() {
-  if (!playing) return;
-  const [n, d] = MELODY[step];
-  ringBell(NOTES[n], d * BEAT, 0.14);
-  if (beatPos >= nextChordBeat - 0.001) {
-    const [ch, cd] = PROG[chordStep];
-    playChord(ch, cd * BEAT);
-    nextChordBeat += cd; chordStep = (chordStep + 1) % PROG.length;
-  }
-  beatPos += d;
-  step = (step + 1) % MELODY.length;
-  if (step === 0) { beatPos = 0; nextChordBeat = 0; chordStep = 0; }
-  melodyTimer = setTimeout(playStep, d * BEAT * 1000);
-}
-
-function playJingles() {
-  if (!playing) return;
-  sleighBell(jingleBeat % 2 === 0);
-  jingleBeat = (jingleBeat + 1) % 8;
-  bellTimer = setTimeout(playJingles, BEAT * 500);
-}
-
-function toggleMusic() {
+musicBtn.onclick = () => {
   if (!playing) {
-    initAudio();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    playing = true; step = 0; chordStep = 0; beatPos = 0; nextChordBeat = 0; jingleBeat = 0;
-    musicBtn.textContent = '🔊 Mute tune';
-    playStep(); playJingles();
+    wantPlay = true;
+    musicBtn.textContent = '⏳ Loading…';
+    if (ytReady && ytPlayer) { ytPlayer.unMute(); ytPlayer.setVolume(80); ytPlayer.playVideo(); }
   } else {
-    playing = false; clearTimeout(melodyTimer); clearTimeout(bellTimer);
-    musicBtn.textContent = '🔇 Play tune';
+    wantPlay = false;
+    if (ytReady && ytPlayer) ytPlayer.pauseVideo();
   }
-}
-musicBtn.onclick = toggleMusic;
+};
 </script>
 </body>
 </html>
