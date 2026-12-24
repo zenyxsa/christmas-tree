@@ -45,21 +45,14 @@ renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWid
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x03050a);
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 200);
-const fitDist = () => innerWidth < innerHeight ? Math.min(16, 10.5 * (0.75 / Math.max(0.45, innerWidth / innerHeight))) : 10.5;
-camera.position.set(0, 2.0, fitDist());
+camera.position.set(0, 2.0, 10.5);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 2.1, 0); controls.autoRotate = true; controls.autoRotateSpeed = 1.2; controls.enableDamping = true;
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.4, 0.4); composer.addPass(bloom);
 composer.addPass(new OutputPass());
-addEventListener('resize', () => {
-  const dpr = Math.min(2, devicePixelRatio);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight);
-  composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight);
-  U.uDPR.value = dpr;
-});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
 // ---------------------------------------------------------------- every phrase drawn once into a texture (an "atlas")
 const CW = 1024, CH = 96, COLS = 4, ROWS = Math.ceil(WORDS.length / COLS);
@@ -121,7 +114,7 @@ for (let k = 0; k < LEVELS; k++) {
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
 geo.setAttribute('aTime', new THREE.Float32BufferAttribute(G.time, 1)); geo.setAttribute('aShade', new THREE.Float32BufferAttribute(G.shade, 1)); geo.setIndex(G.idx);
-const U = { uT: { value: 0 }, uMap: { value: atlasTex }, uLights: { value: 0 }, uDPR: { value: renderer.getPixelRatio() } };
+const U = { uT: { value: 0 }, uMap: { value: atlasTex }, uLights: { value: 0 } };
 const tree = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, transparent: true,
   vertexShader: `attribute float aTime, aShade; varying vec2 vUv; varying float vTime, vShade;
     void main(){ vUv = uv; vTime = aTime; vShade = aShade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -133,37 +126,6 @@ const tree = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, side: T
       gl_FragColor = vec4(col, min(1.0, g * 2.0)); }` }));
 scene.add(tree);
 
-// ---------------------------------------------------------------- wooden trunk in the middle: grows up from the ground with a glowing edge
-const TRUNK_H = TREE_HEIGHT * 0.9;
-const trunkGeo = new THREE.CylinderGeometry(0.035, 0.17, TRUNK_H, 20, 32, false);
-trunkGeo.translate(0, TRUNK_H / 2, 0);
-const tPos = trunkGeo.attributes.position;
-for (let i = 0; i < tPos.count; i++) {
-  const x = tPos.getX(i), y = tPos.getY(i), z = tPos.getZ(i);
-  const f = Math.max(0, 1 - y / 0.35);                                      // gentle root flare near the ground
-  const flare = 1 + 0.35 * f * f;
-  tPos.setX(i, x * flare); tPos.setZ(i, z * flare);
-}
-trunkGeo.computeVertexNormals();
-const trunk = new THREE.Mesh(trunkGeo, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
-  vertexShader: `varying vec2 vUv; varying vec3 vNormal; varying float vTime, vY;
-    void main(){ vUv = uv; vY = position.y; vNormal = normalize(normalMatrix * normal);
-      vTime = 1.4 * clamp(position.y / ${TRUNK_H.toFixed(2)}, 0.0, 1.0);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform float uT, uLights; varying vec2 vUv; varying vec3 vNormal; varying float vTime, vY;
-    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-    void main(){ if (uT < vTime) discard;                                   // not grown yet
-      float ridge = 0.5 + 0.5 * sin(vUv.x * 62.8318 + sin(vUv.y * 18.0) * 1.4);
-      float grain = hash(vec2(floor(vUv.x * 48.0), floor(vUv.y * 24.0))) * 0.25;
-      float bark = 0.65 + 0.35 * ridge + grain;
-      float lit = 0.45 + 0.55 * abs(dot(vNormal, normalize(vec3(0.4, 0.7, 0.6))));
-      float warmGlow = uLights * smoothstep(2.6, 0.2, vY) * 0.35;
-      vec3 wood = mix(vec3(0.11, 0.06, 0.03), vec3(0.28, 0.16, 0.08), bark) * lit;
-      wood += vec3(0.35, 0.20, 0.07) * warmGlow;
-      wood += vec3(1.0, 0.85, 0.55) * exp(-(uT - vTime) / 0.10) * 1.1;      // glowing pen ring as trunk grows
-      gl_FragColor = vec4(wood, 1.0); }` }));
-scene.add(trunk);
-
 // ---------------------------------------------------------------- lights on the branches: each one pops on, then twinkles
 const NB = 400, bp = new Float32Array(NB * 3), bc = new Float32Array(NB * 3), bt = new Float32Array(NB);
 for (let i = 0; i < NB; i++) { const cv = branchCurves[Math.floor(Math.random() * branchCurves.length)], [p] = cv.at(cv.len * (0.4 + Math.random() * 0.6));
@@ -171,15 +133,11 @@ for (let i = 0; i < NB; i++) { const cv = branchCurves[Math.floor(Math.random() 
 const bulbGeo = new THREE.BufferGeometry();
 bulbGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3)); bulbGeo.setAttribute('aCol', new THREE.BufferAttribute(bc, 3)); bulbGeo.setAttribute('aOn', new THREE.BufferAttribute(bt, 1));
 scene.add(new THREE.Points(bulbGeo, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uT, uDPR; attribute vec3 aCol; attribute float aOn; varying vec3 vC; varying float vA;
+  vertexShader: `uniform float uT; attribute vec3 aCol; attribute float aOn; varying vec3 vC; varying float vA;
     void main(){ vC = aCol; vA = smoothstep(aOn, aOn + 0.15, uT) * (0.7 + 0.3 * sin(uT * 3.0 + aOn * 40.0));
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      gl_PointSize = clamp((260.0 * uDPR) / max(1.0, -mv.z), 12.0 * uDPR, 64.0 * uDPR);
-      gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec3 vC; varying float vA; void main(){ if (vA < 0.005) discard;
-    float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
-    vec3 c = vC * exp(-d * d * 4.5) * 0.65 + mix(vC, vec3(1.0), 0.65) * exp(-d * d * 18.0) * 1.8;
-    gl_FragColor = vec4(c * vA, 1.0); }` })));
+      vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = 150.0 / -mv.z; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
+    vec3 c = vC * exp(-d * d * 8.0) * 0.35 + mix(vC, vec3(1.0), 0.5) * exp(-d * d * 60.0) * 1.5; gl_FragColor = vec4(c * vA, 1.0); }` })));
 
 // ---------------------------------------------------------------- the star on top
 const starCanvas = document.createElement('canvas'); starCanvas.width = starCanvas.height = 256; const sx = starCanvas.getContext('2d');
