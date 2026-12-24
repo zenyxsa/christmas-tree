@@ -6,6 +6,8 @@ A Christmas tree written with **"Merry Christmas"** in 26 languages. Every branc
 
 Made by **[zenyxsa](https://github.com/zenyxsa)**.
 
+**Live demo:** https://zenyxsa.github.io/christmas-tree/
+
 ## Run it
 You need **Node.js** (https://nodejs.org).
 
