@@ -14,7 +14,7 @@
 </head>
 <body>
 <div id="ui"><button id="replay">🎄 Write it again</button><button id="music">🔇 Play song</button></div>
-<div id="yt-wrap" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0;"><div id="yt-player"></div></div>
+<div id="yt-wrap" style="position:fixed;left:12px;bottom:12px;width:220px;height:124px;border-radius:10px;overflow:hidden;border:1px solid #3c5a48;background:#04060a;opacity:0;pointer-events:none;transition:opacity .25s;z-index:3;"><div id="yt-player"></div></div>
 <div id="credit">made by zenyxsa</div>
 <script type="module">
 // A Christmas tree written with "Merry Christmas" in many languages.
@@ -319,13 +319,14 @@ renderer.setAnimationLoop(() => {
 
 // ---------------------------------------------------------------- YouTube background song (HrN-NctGJ9k)
 const musicBtn = document.getElementById('music');
-let ytPlayer = null, ytReady = false, playing = false, wantPlay = false;
+const ytWrap = document.getElementById('yt-wrap');
+let ytPlayer = null, ytReady = false, playing = false, wantPlay = false, ytBlocked = false;
 
 window.onYouTubeIframeAPIReady = () => {
   ytPlayer = new YT.Player('yt-player', {
-    height: '1', width: '1',
+    height: '124', width: '220',
     videoId: 'HrN-NctGJ9k',
-    playerVars: { autoplay: 0, controls: 0, loop: 1, playlist: 'HrN-NctGJ9k', playsinline: 1, rel: 0 },
+    playerVars: { autoplay: 0, controls: 1, loop: 1, playlist: 'HrN-NctGJ9k', playsinline: 1, rel: 0 },
     events: {
       onReady: () => {
         ytReady = true;
@@ -335,6 +336,10 @@ window.onYouTubeIframeAPIReady = () => {
         if (e.data === YT.PlayerState.PLAYING) { playing = true; musicBtn.textContent = '🔊 Mute song'; }
         else if (e.data === YT.PlayerState.PAUSED) { playing = false; musicBtn.textContent = '🔇 Play song'; }
         else if (e.data === YT.PlayerState.ENDED) { ytPlayer.playVideo(); }
+      },
+      onError: () => {
+        ytBlocked = true; playing = false; ytWrap.style.opacity = '0'; ytWrap.style.pointerEvents = 'none';
+        musicBtn.textContent = '↗ Open on YouTube';
       }
     }
   });
@@ -344,12 +349,15 @@ ytTag.src = 'https://www.youtube.com/iframe_api';
 document.head.appendChild(ytTag);
 
 musicBtn.onclick = () => {
+  if (ytBlocked) { window.open('https://youtu.be/HrN-NctGJ9k', '_blank', 'noopener'); return; }
   if (!playing) {
     wantPlay = true;
+    ytWrap.style.opacity = '1'; ytWrap.style.pointerEvents = 'auto';
     musicBtn.textContent = '⏳ Loading…';
     if (ytReady && ytPlayer) { ytPlayer.unMute(); ytPlayer.setVolume(80); ytPlayer.playVideo(); }
   } else {
     wantPlay = false;
+    ytWrap.style.opacity = '0'; ytWrap.style.pointerEvents = 'none';
     if (ytReady && ytPlayer) ytPlayer.pauseVideo();
   }
 };
