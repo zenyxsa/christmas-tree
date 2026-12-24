@@ -1,0 +1,6 @@
+{
+  "name": "christmas-tree",
+  "private": true,
+  "description": "A Christmas tree written with \"Merry Christmas\" in many languages: every branch is one long sentence. Made by zenyxsa",
+  "scripts": { "start": "npx --yes serve -l 5173 ." }
+}
